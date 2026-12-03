@@ -69,7 +69,7 @@ video_pipeline/e2e_steps.py: video ─► classify_video --pick-sides (one frame
   - [car_fit_to_bg/](background_changer/car_fit_to_bg/CLAUDE.md) — camera from background lines, 3D pose fit, levelling, room placement
   - [room3d/](background_changer/room3d/CLAUDE.md) — 3D room model and NumPy/OpenCV re-render from a new camera
   - [car_isolation/](background_changer/car_isolation/CLAUDE.md) — optional YOLOX-s + SAM pass that keeps only the target car in the mask
-  - [hosted/](background_changer/hosted/CLAUDE.md) — `[hosted]` (on by default): fal.ai BiRefNet + SAM 3 cut-out, glass tint, MoGe-3 + VGGT camera; needs `FAL_KEY`. Privacy (DPDP): uploads only plate-masked folders (`detections.csv`), people pixelated in the uploaded copy, cache pruned after `keep_cache_days`
+  - [hosted/](background_changer/hosted/CLAUDE.md) — `[hosted]` (on by default): fal.ai BiRefNet + SAM 3 cut-out, glass tint, MoGe-3 + VGGT camera; needs `FAL_KEY`. Privacy (DPDP): uploads only plate-masked folders (`detections.csv`), people not blurred yet (face blur planned), cache pruned after `keep_cache_days`
   - [background_scaler/](background_changer/background_scaler/CLAUDE.md) — shrinks background + scene for small photos (flat placement)
   - [tests/](background_changer/tests/CLAUDE.md) — model-free pytest suite, bit-exact car-pixel checks
 - [number_plate_detection/](number_plate_detection/CLAUDE.md) — entry point `mask_plates.py`, config, assets

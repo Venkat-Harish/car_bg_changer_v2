@@ -10,11 +10,10 @@ the angles between shots). This costs about $0.04 per photo. Only imported when 
 ## Files
 | File | Role | Key types / entry points |
 |---|---|---|
-| `fal.py` | Queue REST client (`queue.fal.run`, plain `requests`), uploads (fal CDN, data-URI fallback), disk cache, cost guard | `FalClient.run/fetch_bytes/fetch_image`, `load_key`, `encode_image`, `COST`, `FalError`, `BudgetExceeded`, `Spend` |
+| `fal.py` | Queue REST client (`queue.fal.run`, plain `requests`), uploads (fal CDN, data-URI fallback), disk cache, cost guard; `redact` hook (unused, the seam for a face blur) | `FalClient.run/fetch_bytes/fetch_image/prune_cache`, `load_key`, `encode_image`, `COST`, `FalError`, `BudgetExceeded`, `Spend` |
 | `masks.py` | BiRefNet v2 mask-only alpha; SAM 3 instances; `HostedIsolator`, with the same contract as `car_isolation.CarIsolator` | `birefnet_alpha`, `sam3_instances`, `parse_sam3`, `pick_instance`, `HostedIsolator.isolate`, `Instance` |
 | `glass.py` | Window mask (two SAM 3 prompts, inside the eroded car mask); deterministic tint; originals | `window_mask`, `tint_glass`, `glass_pct`, `save_original`; constants `PROMPTS`, `TINT_*`, `ERODE_FRAC`, `FEATHER_FRAC` |
 | `camera.py` | MoGe-3: PLY point cloud, RANSAC floor, height/pitch/roll. VGGT: per-frame focal and relative yaw. Combining them; yaw prior helpers | `moge_frame`, `vggt_car`, `combine`, `yaw_probs`, `anchor_yaws`, `fit_floor`, `read_ply_points`; `FrameCam`, `HostedCamera` |
-| `redact.py` | Privacy pass on uploads: YOLOX-s (car_isolation's) finds people, their boxes are pixelated in the copy sent | `PeopleRedactor` (callable, boxes cached by sha1 of the pixels, `.images`/`.people` counts), `blur_boxes`; `MIN_SCORE`, `PAD`, `BLOCKS` |
 | `pipeline.py` | Glue used by `change_background.py` | `HostedRun` (`cut_out`, `glass`, `camera`, `apply_focals`, `cols`, `flags`), `HostedSegmenter`, `HostedInfo` |
 
 ## How it works
@@ -23,10 +22,14 @@ the angles between shots). This costs about $0.04 per photo. Only imported when 
 - **Privacy (DPDP; README "Privacy"):**
   - Plate gate: `change_background.plates_masked` turns `[hosted]` off for the run, before the `[car_isolation]` decision,
     unless the images folder holds number_plate_detection's `detections.csv` (or `require_masked_plates = false`).
-  - `blur_people`: `HostedRun` gives `FalClient(redact=PeopleRedactor())`; `run()` applies it to every 3-channel
-    ndarray (lists too) *before* encoding, so the cache key, the upload and VGGT's frames all see the blurred copy.
-    Masks and bytes pass through. Callers' arrays are never edited, so car pixels and outputs are unchanged.
-    A person inside the target car is blurred in the upload too (privacy first); it may soften the cut-out there.
+  - No people blur (removed Dec 2026). The old `blur_people` pass pixelated a padded YOLOX-s box around every
+    person in the upload copy. A hand on the car put part of the car inside that box, and the BiRefNet / SAM 3
+    cut-outs lost that part. Uploads are now the plate-masked frames as they are, so people reach fal.ai as shot.
+    A face-only blur is planned. An old config that still sets `blur_people` stops with a note
+    (`change_background.HOSTED_REMOVED`, any value), so `true` never silently uploads unblurred people.
+  - The seam stays: `FalClient(redact=...)` (default `None`; `HostedRun` passes none). `run()` applies it to every
+    value of `images` (lists too) *before* encoding, so the cache key, the upload and VGGT's frames would all see
+    the redacted copy. It must return masks and bytes unchanged and never edit the caller's array.
   - `keep_cache_days`: `FalClient.prune_cache` (by mtime) in `HostedRun.__init__`. `originals/` is not pruned.
 - **Cache:** each result is stored under `<output_folder>/_hosted_cache/`, keyed by sha1(endpoint + JSON payload +
   sha1 of each image's bytes). Images are encoded before hashing, so a rerun uploads nothing and costs $0. Result
@@ -78,17 +81,19 @@ the angles between shots). This costs about $0.04 per photo. Only imported when 
 - `tools/check_room.py` still runs the local path only.
 - Debug pictures for these steps (`--debug`): `05a_glass_mask`, `05b_glass_tint`, `05c_hosted_camera`, drawn by
   `debug_images.py` from what `HostedRun.glass` returns and from `Measured.external`; nothing here draws.
-- Turning `blur_people` on or off changes the cache keys of photos with people: those calls are paid for again once.
-- YOLOX-s loads lazily on the first upload (about 35 MB, already on disk when car_isolation was ever used, else
-  downloaded once by `car_isolation.models.yolox_path`). It runs at 640 px, so tiny far figures can be missed.
+- Cache keys are taken after `redact`. Removing the people blur therefore changed the keys of every photo where it
+  had found a person, so those fal calls are paid for once more on the next run (photos without people still hit
+  the cache). A future face blur will do the same once to every photo with a face.
 - Memory: `camera()` keeps only ≤1036 px copies for VGGT, never the full frames.
 
 ## How to extend
 - **New hosted endpoint:** add its price to `COST` (or pass `cost=`), call `client.run` with `images={field:
   ndarray}`, and read files through `fetch_*`. Tests use `tests/hosted_fakes.FakeFal`.
 - **New `[hosted]` key:** `HOSTED_KEYS` / `HOSTED_DEFAULTS` / `parse_hosted` in `change_background.py`, then
-  `config.toml`, then `tests/test_config.py`.
+  `config.toml`, then `tests/test_config.py`. Retiring one: add it to `HOSTED_REMOVED` with a note, so old configs
+  stop with that note rather than the generic "unknown setting".
 
 ## Tests
 `tests/test_hosted_fal.py` (fake HTTP session), `test_hosted_masks.py`, `test_hosted_glass.py`, `test_hosted_camera.py`,
-`test_hosted_pipeline.py`, `test_hosted_room.py`, `test_hosted_redact.py` (blur, upload copy, prune, plate gate) (stages 2-3 with a hosted camera). None of them touches the network.
+`test_hosted_pipeline.py`, `test_hosted_room.py` (stages 2-3 with a hosted camera), `test_hosted_privacy.py` (plain
+upload, the `redact` seam, no redactor in `HostedRun`, cache prune, plate gate). None of them touches the network.

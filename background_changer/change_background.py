@@ -85,13 +85,17 @@ CONFIG_KEYS = (*PATH_KEYS, "background", "car", "cut_frames", "debug_mode", "mod
 ISOLATION_KEYS = ("enabled", "min_score", "remove_objects")
 ISOLATION_CSV_FIELDS = ["isolation", "isolate_s"]  # appended only when car_isolation or [hosted] is on
 # [hosted]: Idea B, hosted open models on fal.ai (hosted/, docs/glass-cutout-camera-options.md set-up B)
-HOSTED_BOOL_KEYS = ("enabled", "cutout", "glass_tint", "camera", "vggt", "require_masked_plates", "blur_people")
+HOSTED_BOOL_KEYS = ("enabled", "cutout", "glass_tint", "camera", "vggt", "require_masked_plates")
 HOSTED_KEYS = (*HOSTED_BOOL_KEYS, "tint_strength", "tint_keep", "max_cost_per_car", "timeout_s", "max_side",
                "keep_cache_days")
 HOSTED_DEFAULTS = {"enabled": False, "cutout": True, "glass_tint": True, "camera": True, "vggt": True,
-                   "require_masked_plates": True, "blur_people": True,
+                   "require_masked_plates": True,
                    "tint_strength": 0.85, "tint_keep": 0.15, "max_cost_per_car": 3.0, "timeout_s": 120,
                    "max_side": 2048, "keep_cache_days": 30}
+HOSTED_REMOVED = {  # retired [hosted] keys: a config that still sets one stops with this note (any value)
+    "blur_people": "people are no longer blurred in the copy sent to fal.ai (the person boxes also covered parts "
+                   "of the car); a face-only blur will replace it. Delete the line",
+}
 HOSTED_CSV_FIELDS = ["hosted", "sam3_status", "glass_pct", "camera_source", "moge_f", "moge_h", "vggt_ok",
                      "cost_usd"]  # appended only when [hosted] is on
 MIN_WIDTH_FLOOR = 64  # smallest allowed background_min_width
@@ -223,13 +227,16 @@ def parse_isolation(table, path: Path) -> dict:
 
 
 def parse_hosted(table, path: Path) -> dict:
-    """[hosted] enabled/cutout/glass_tint/camera/vggt/require_masked_plates/blur_people = bool; tint_strength,
+    """[hosted] enabled/cutout/glass_tint/camera/vggt/require_masked_plates = bool; tint_strength,
     tint_keep = 0..1; max_cost_per_car >= 0 (0 = no limit); timeout_s > 0; max_side = 0 or >= 256 px;
-    keep_cache_days >= 0 (0 = keep forever). Returns the full settings
-    (defaults filled in)."""
+    keep_cache_days >= 0 (0 = keep forever). Keys in HOSTED_REMOVED stop with their note. Returns the full
+    settings (defaults filled in)."""
     where = f"[hosted] in {path}"
     if not isinstance(table, dict):
         raise SystemExit(f"'hosted' in {path} must be a [hosted] block")
+    for old, note in HOSTED_REMOVED.items():
+        if old in table:
+            raise SystemExit(f"{where}: '{old}' has been removed: {note}")
     unknown = sorted(set(table) - set(HOSTED_KEYS))
     if unknown:
         raise SystemExit(f"{where}: unknown setting(s) {', '.join(unknown)}; allowed: {', '.join(HOSTED_KEYS)}")
@@ -1178,9 +1185,6 @@ def main() -> None:
         sp = hr.client.spend
         billed = ", ".join(f"{k} ${v:.2f}" for k, v in sp.by_endpoint.items()) or "nothing billed"
         print(f"hosted: {sp.calls} fal call(s), {sp.cached} from the cache, about ${sp.usd:.2f} ({billed})")
-        red = getattr(hr.client, "redact", None)
-        if red is not None and hasattr(red, "people"):
-            print(f"hosted privacy: {red.people} person box(es) blurred over {red.images} image(s) before upload")
     print(f"saved to {out_dir}")
 
 

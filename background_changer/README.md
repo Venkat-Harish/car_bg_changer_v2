@@ -204,17 +204,22 @@ for that photo and is flagged in results.csv: `hosted-cutout-failed`, `sam3-fail
 the old laptop-only path.
 
 **Privacy: what leaves the laptop.** fal.ai receives each photo's pixels: the whole frame, not just the car. It
-doesn't receive EXIF data (GPS, phone, date) or file names. Three settings keep personal data out of that upload,
+doesn't receive EXIF data (GPS, phone, date) or file names. Two settings limit the personal data in that upload,
 in line with India's DPDP Act (send the processor only what the job needs):
 
 - `require_masked_plates = true`: photos go to fal only from a folder that number_plate_detection wrote (it holds
   `detections.csv`), so every number plate is covered first. Any other folder runs on the laptop-only path, with a
   message. `make_video.py` and `e2e_steps.py` already mask plates first. Set `false` only for photos without plates.
-- `blur_people = true`: every person YOLOX-s finds on the laptop (bystanders, a driver behind the glass) is
-  pixelated in the copy that is sent. The photo, the outputs and the car's pixels are not changed. Very small
-  far-away figures can be missed. The run ends with a count: `hosted privacy: N person box(es) blurred ...`.
 - `keep_cache_days = 30`: cached fal answers in `output\_hosted_cache\` older than this are deleted when a run starts
   (0 = keep forever). Your own retention policy also needs to cover `output\<folder>\originals\` and the outputs.
+
+**People are not blurred.** Bystanders, or a driver seen through the glass, reach fal.ai exactly as shot, until a
+face blur is added. Under the DPDP Act a recognisable person in the frame is personal data that the run sends to
+fal. Run such folders with `--no-hosted`, or make sure your consent and notice cover them. An earlier
+`blur_people` setting pixelated a whole box around every person it found. A hand resting on the car then hid part
+of the car from the cut-out, so the setting was removed. A config that still has `blur_people` stops with a
+message: delete that line. The first run after this change pays fal once more for photos that had a person in
+them, because their uploads (and so their cache entries) are different now.
 
 These settings cover only the engineering side. Consent, the notice to the car's owner, the processor agreement
 with fal.ai and breach handling are your organisation's job.

@@ -93,8 +93,9 @@ class FalClient:
     def __init__(self, key: str | None, cache_dir: Path | None = None, timeout: float = 120.0,
                  max_cost: float = 0.0, poll_s: float = 0.5, session=None, offline: bool = False, redact=None):
         """max_cost 0 = no limit. offline=True serves only the cache (tests, reruns) and raises FalError on a miss.
-        redact: callable(BGR ndarray) -> ndarray applied to every image before it is encoded (and so before the
-        cache key and any upload); hosted.redact.PeopleRedactor blurs people. Masks and bytes pass through."""
+        redact: optional callable(ndarray) -> ndarray applied to every image before it is encoded (and so before
+        the cache key and any upload). Unused today: the seam for a future face blur. It gets every image as given
+        (masks and bytes too) and must return those it does not handle unchanged."""
         self._key = key
         self.redact = redact
         self.cache_dir = Path(cache_dir) if cache_dir else None
