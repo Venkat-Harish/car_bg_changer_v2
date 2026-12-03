@@ -45,7 +45,8 @@ override config for one run: `--background NAME` (repeatable, or `all`), `--back
 `background_min_width`, `[fit]`, `[scene]`, `min_score`, `remove_objects`.
 
 `main()` order:
-1. `load_config`: rejects unknown keys and `RENAMED` old keys (message names the replacement); type checks; `PATH_KEYS`
+1. `load_config`: rejects unknown keys, `RENAMED` old keys (message names the replacement) and removed `[hosted]`
+   keys (`HOSTED_REMOVED`, e.g. `blur_people`: message says why); type checks; `PATH_KEYS`
    resolved against the config file's folder; `[scene.<name>]` keys normalised with `scene_key`. Default
    `config.toml` may be missing; a `--config` file may not. Range checks that must also cover CLI values (shadow
    0-1.5, quality 1-100 int, threads >=0, edge_shrink >=0, max_output_size 0 or >=64) run in `main()` after the merge.
